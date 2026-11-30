@@ -69,7 +69,7 @@ export function GalleryPage({ isOwnerView = false }: Props) {
       return {
         photos: (data.data?.photos || []) as Photo[],
         pagination: data.data?.pagination || {
-          page: 1,
+          page,
           limit: PAGE_SIZE,
           total: 0,
           totalPages: 1,
@@ -77,12 +77,22 @@ export function GalleryPage({ isOwnerView = false }: Props) {
       }
     },
     enabled: !!gallery?.id,
+    // Keep previous page visible while the next page loads (prevents totalPages flicker → page reset)
+    placeholderData: (prev) => prev,
+    staleTime: 30_000,
   })
 
   const photos = photosQuery.data?.photos || []
   const pagination = photosQuery.data?.pagination
-  const totalPages = Math.max(1, pagination?.totalPages || 1)
-  const totalPhotos = pagination?.total ?? photos.length
+  // Prefer server totalPages; never collapse to 1 while a request is in flight
+  const totalPages = Math.max(
+    1,
+    pagination?.totalPages
+      ?? (pagination?.total ? Math.ceil(pagination.total / PAGE_SIZE) : 1)
+  )
+  const totalPhotos = pagination?.total ?? 0
+  const isPageLoading = photosQuery.isFetching && photosQuery.isPlaceholderData
+  const currentPageFromServer = pagination?.page ?? page
 
   // Reset to page 1 when switching trash / gallery
   useEffect(() => {
@@ -91,10 +101,27 @@ export function GalleryPage({ isOwnerView = false }: Props) {
     setLightboxIndex(null)
   }, [showTrash, gallery?.id])
 
-  // Keep page in range if total shrinks
+  // Only clamp after we have real (non-placeholder) pagination for this query
   useEffect(() => {
-    if (page > totalPages) setPage(totalPages)
-  }, [page, totalPages])
+    if (photosQuery.isPlaceholderData || photosQuery.isFetching) return
+    if (pagination?.totalPages && page > pagination.totalPages) {
+      setPage(pagination.totalPages)
+    }
+  }, [page, pagination?.totalPages, photosQuery.isPlaceholderData, photosQuery.isFetching])
+
+  const goToPage = (next: number) => {
+    const target = Math.min(Math.max(1, next), totalPages)
+    if (target === page || photosQuery.isFetching) return
+    setLightboxIndex(null)
+    setSelected(new Set())
+    setPage(target)
+    // Smooth scroll to top of grid after state update
+    requestAnimationFrame(() => {
+      const el = document.getElementById('photo-grid-top')
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      else window.scrollTo({ top: 0, behavior: 'smooth' })
+    })
+  }
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -539,6 +566,13 @@ export function GalleryPage({ isOwnerView = false }: Props) {
         </button>
       )}
 
+      {/* Page transition bar */}
+      {isPageLoading && (
+        <div className="mb-4 h-1 w-full overflow-hidden rounded-full bg-[hsl(var(--muted))]">
+          <div className="h-full w-1/3 animate-pulse rounded-full bg-primary-600" style={{ width: '40%' }} />
+        </div>
+      )}
+
       {/* Photo grid */}
       {photosQuery.isLoading ? (
         <div className="photo-grid">
@@ -567,7 +601,13 @@ export function GalleryPage({ isOwnerView = false }: Props) {
           )}
         </div>
       ) : (
-        <div className="photo-grid">
+        <div
+          id="photo-grid-top"
+          className={cn(
+            'photo-grid transition-opacity duration-300 ease-out',
+            isPageLoading ? 'opacity-40 pointer-events-none' : 'opacity-100'
+          )}
+        >
           {photos.map((photo, idx) => (
             <div
               key={photo.id}
@@ -659,37 +699,72 @@ export function GalleryPage({ isOwnerView = false }: Props) {
       )}
 
       {/* Pagination — 100 photos per page */}
-      {photos.length > 0 && totalPages > 1 && (
+      {(totalPhotos > PAGE_SIZE || totalPages > 1) && (
         <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-3 border-t pt-6">
           <p className="text-sm text-[hsl(var(--muted-foreground))] order-2 sm:order-1">
-            Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, totalPhotos)} of {totalPhotos} photos
+            {totalPhotos > 0 ? (
+              <>
+                Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, totalPhotos)} of {totalPhotos} photos
+              </>
+            ) : (
+              'Loading…'
+            )}
           </p>
           <div className="flex items-center gap-2 order-1 sm:order-2">
             <Button
+              type="button"
               variant="outline"
               size="sm"
-              disabled={page <= 1 || photosQuery.isFetching}
-              onClick={() => {
-                setPage((p) => Math.max(1, p - 1))
-                setLightboxIndex(null)
-                window.scrollTo({ top: 0, behavior: 'smooth' })
-              }}
+              disabled={page <= 1 || isPageLoading}
+              onClick={() => goToPage(page - 1)}
+              aria-label="Previous page"
             >
               <ChevronLeft className="h-4 w-4" />
               Previous
             </Button>
-            <span className="px-3 text-sm font-medium tabular-nums min-w-[7rem] text-center">
-              Page {page} / {totalPages}
-            </span>
+            <div className="flex items-center gap-1">
+              {/* Compact page number buttons (window around current) */}
+              {Array.from({ length: totalPages }, (_, i) => i + 1)
+                .filter((n) => n === 1 || n === totalPages || Math.abs(n - page) <= 1)
+                .reduce<(number | 'ellipsis')[]>((acc, n, idx, arr) => {
+                  if (idx > 0 && typeof arr[idx - 1] === 'number' && n - (arr[idx - 1] as number) > 1) {
+                    acc.push('ellipsis')
+                  }
+                  acc.push(n)
+                  return acc
+                }, [])
+                .map((n, i) =>
+                  n === 'ellipsis' ? (
+                    <span key={`e-${i}`} className="px-1 text-[hsl(var(--muted-foreground))]">
+                      …
+                    </span>
+                  ) : (
+                    <button
+                      key={n}
+                      type="button"
+                      disabled={isPageLoading}
+                      onClick={() => goToPage(n as number)}
+                      className={cn(
+                        'h-9 min-w-9 px-2 rounded-lg text-sm font-medium tabular-nums transition-colors',
+                        n === page
+                          ? 'bg-primary-600 text-white'
+                          : 'border hover:bg-[hsl(var(--muted))]'
+                      )}
+                      aria-current={n === page ? 'page' : undefined}
+                      aria-label={`Page ${n}`}
+                    >
+                      {n}
+                    </button>
+                  )
+                )}
+            </div>
             <Button
+              type="button"
               variant="outline"
               size="sm"
-              disabled={page >= totalPages || photosQuery.isFetching}
-              onClick={() => {
-                setPage((p) => Math.min(totalPages, p + 1))
-                setLightboxIndex(null)
-                window.scrollTo({ top: 0, behavior: 'smooth' })
-              }}
+              disabled={page >= totalPages || isPageLoading}
+              onClick={() => goToPage(page + 1)}
+              aria-label="Next page"
             >
               Next
               <ChevronRight className="h-4 w-4" />
