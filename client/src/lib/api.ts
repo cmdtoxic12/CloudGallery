@@ -47,16 +47,6 @@ export const authApi = {
     api.post<ApiResponse>('/auth/reset-password', data),
 }
 
-// Registration and administrator settings
-export const settingsApi = {
-  registrationStatus: () =>
-    api.get<ApiResponse<{ registrationOpen: boolean }>>('/settings/registration'),
-  adminSettings: () =>
-    api.get<ApiResponse<{ registrationOpen: boolean; isAdmin: boolean }>>('/settings/admin'),
-  updateRegistration: (registrationOpen: boolean) =>
-    api.put<ApiResponse<{ registrationOpen: boolean }>>('/settings/registration', { registrationOpen }),
-}
-
 // Galleries
 export const galleryApi = {
   list: () => api.get<ApiResponse<{ galleries: Gallery[] }>>('/galleries'),
@@ -93,7 +83,7 @@ export const photoApi = {
       },
     })
   },
-  list: (galleryId: string, page = 1, limit = 50, trash = false) =>
+  list: (galleryId: string, page = 1, limit = 200, trash = false) =>
     api.get<ApiResponse<{ photos: Photo[]; pagination: any }>>(
       `/photos/gallery/${galleryId}?page=${page}&limit=${limit}${trash ? '&trash=1' : ''}`
     ),
