@@ -31,6 +31,8 @@ export function GalleryPage({ isOwnerView = false }: Props) {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [selectMode, setSelectMode] = useState(false)
   const [showTrash, setShowTrash] = useState(false)
+  const [page, setPage] = useState(1)
+  const PAGE_SIZE = 100
   const [busy, setBusy] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -61,25 +63,38 @@ export function GalleryPage({ isOwnerView = false }: Props) {
   const gallery = galleryQuery.data
 
   const photosQuery = useQuery({
-    queryKey: ['photos', gallery?.id, showTrash],
+    queryKey: ['photos', gallery?.id, showTrash, page],
     queryFn: async () => {
-      const all: Photo[] = []
-      let page = 1
-      let totalPages = 1
-      // Load every page so large galleries (100+) fully render
-      do {
-        const { data } = await photoApi.list(gallery!.id, page, 200, showTrash)
-        const batch = (data.data?.photos || []) as Photo[]
-        all.push(...batch)
-        totalPages = data.data?.pagination?.totalPages || 1
-        page += 1
-      } while (page <= totalPages)
-      return all
+      const { data } = await photoApi.list(gallery!.id, page, PAGE_SIZE, showTrash)
+      return {
+        photos: (data.data?.photos || []) as Photo[],
+        pagination: data.data?.pagination || {
+          page: 1,
+          limit: PAGE_SIZE,
+          total: 0,
+          totalPages: 1,
+        },
+      }
     },
     enabled: !!gallery?.id,
   })
 
-  const photos = photosQuery.data || []
+  const photos = photosQuery.data?.photos || []
+  const pagination = photosQuery.data?.pagination
+  const totalPages = Math.max(1, pagination?.totalPages || 1)
+  const totalPhotos = pagination?.total ?? photos.length
+
+  // Reset to page 1 when switching trash / gallery
+  useEffect(() => {
+    setPage(1)
+    setSelected(new Set())
+    setLightboxIndex(null)
+  }, [showTrash, gallery?.id])
+
+  // Keep page in range if total shrinks
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages)
+  }, [page, totalPages])
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -385,7 +400,7 @@ export function GalleryPage({ isOwnerView = false }: Props) {
             {gallery.event_date && (
               <span className="flex items-center gap-1"><Calendar className="h-4 w-4" />{formatDate(gallery.event_date)}</span>
             )}
-            <span className="flex items-center gap-1"><ImageIcon className="h-4 w-4" />{gallery.photo_count ?? photos.length} photos</span>
+            <span className="flex items-center gap-1"><ImageIcon className="h-4 w-4" />{totalPhotos || gallery.photo_count || photos.length} photos</span>
             <span className="flex items-center gap-1"><Eye className="h-4 w-4" />{gallery.views} views</span>
           </div>
           {gallery.description && (
@@ -640,6 +655,46 @@ export function GalleryPage({ isOwnerView = false }: Props) {
               )}
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Pagination — 100 photos per page */}
+      {photos.length > 0 && totalPages > 1 && (
+        <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-3 border-t pt-6">
+          <p className="text-sm text-[hsl(var(--muted-foreground))] order-2 sm:order-1">
+            Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, totalPhotos)} of {totalPhotos} photos
+          </p>
+          <div className="flex items-center gap-2 order-1 sm:order-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page <= 1 || photosQuery.isFetching}
+              onClick={() => {
+                setPage((p) => Math.max(1, p - 1))
+                setLightboxIndex(null)
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              }}
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Previous
+            </Button>
+            <span className="px-3 text-sm font-medium tabular-nums min-w-[7rem] text-center">
+              Page {page} / {totalPages}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page >= totalPages || photosQuery.isFetching}
+              onClick={() => {
+                setPage((p) => Math.min(totalPages, p + 1))
+                setLightboxIndex(null)
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              }}
+            >
+              Next
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
       )}
 
