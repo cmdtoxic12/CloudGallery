@@ -93,7 +93,7 @@ export const photoApi = {
       },
     })
   },
-  list: (galleryId: string, page = 1, limit = 50, trash = false) =>
+  list: (galleryId: string, page = 1, limit = 200, trash = false) =>
     api.get<ApiResponse<{ photos: Photo[]; pagination: any }>>(
       `/photos/gallery/${galleryId}?page=${page}&limit=${limit}${trash ? '&trash=1' : ''}`
     ),

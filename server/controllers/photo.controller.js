@@ -94,7 +94,7 @@ const getGalleryPhotos = async (req, res) => {
   try {
     const { galleryId } = req.params;
     const page = parseInt(req.query.page) || 1;
-    const limit = Math.min(parseInt(req.query.limit) || 50, 100);
+    const limit = Math.min(parseInt(req.query.limit) || 50, 500);
     const offset = (page - 1) * limit;
     const includeDeleted = req.query.trash === '1' || req.query.trash === 'true';
 

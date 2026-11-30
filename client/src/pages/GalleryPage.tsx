@@ -63,8 +63,18 @@ export function GalleryPage({ isOwnerView = false }: Props) {
   const photosQuery = useQuery({
     queryKey: ['photos', gallery?.id, showTrash],
     queryFn: async () => {
-      const { data } = await photoApi.list(gallery!.id, 1, 100, showTrash)
-      return data.data!.photos as Photo[]
+      const all: Photo[] = []
+      let page = 1
+      let totalPages = 1
+      // Load every page so large galleries (100+) fully render
+      do {
+        const { data } = await photoApi.list(gallery!.id, page, 200, showTrash)
+        const batch = (data.data?.photos || []) as Photo[]
+        all.push(...batch)
+        totalPages = data.data?.pagination?.totalPages || 1
+        page += 1
+      } while (page <= totalPages)
+      return all
     },
     enabled: !!gallery?.id,
   })
