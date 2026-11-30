@@ -94,7 +94,7 @@ const getGalleryPhotos = async (req, res) => {
   try {
     const { galleryId } = req.params;
     const page = parseInt(req.query.page) || 1;
-    const limit = Math.min(parseInt(req.query.limit) || 50, 500);
+    const limit = Math.min(parseInt(req.query.limit) || 50, 100);
     const offset = (page - 1) * limit;
     const includeDeleted = req.query.trash === '1' || req.query.trash === 'true';
 
@@ -573,7 +573,8 @@ const trackDownload = async (req, res) => {
 
     await query('UPDATE photos SET downloads = downloads + 1 WHERE id = $1', [id]);
 
-    const downloadUrl = getWatermarkedUrl(row.public_id, row) || row.image_url;
+    const downloadUrl =
+  getWatermarkedUrl(row.public_id, row, { attachment: row.file_name }) || row.image_url;
 
     res.json({
       success: true,
