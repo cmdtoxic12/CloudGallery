@@ -392,7 +392,8 @@ const bulkDownload = async (req, res) => {
       const result = await query(
         `SELECT p.id, p.file_name, p.image_url, p.public_id, g.owner_id, g.visibility,
                 g.watermark_enabled, g.watermark_text, g.watermark_logo_public_id,
-                g.watermark_position, g.watermark_opacity
+                g.watermark_position, g.watermark_opacity,
+                g.watermark_logo_size, g.watermark_text_size
          FROM photos p
          JOIN galleries g ON g.id = p.gallery_id
          WHERE p.id = ANY($1::uuid[]) AND p.is_deleted = FALSE`,
@@ -403,7 +404,8 @@ const bulkDownload = async (req, res) => {
       const result = await query(
         `SELECT p.id, p.file_name, p.image_url, p.public_id, g.owner_id, g.visibility,
                 g.watermark_enabled, g.watermark_text, g.watermark_logo_public_id,
-                g.watermark_position, g.watermark_opacity
+                g.watermark_position, g.watermark_opacity,
+                g.watermark_logo_size, g.watermark_text_size
          FROM photos p
          JOIN galleries g ON g.id = p.gallery_id
          WHERE p.gallery_id = $1 AND p.is_deleted = FALSE
@@ -551,19 +553,34 @@ const trackDownload = async (req, res) => {
   try {
     const { id } = req.params;
 
-    // Do not SELECT watermark_logo_size / watermark_text_size here —
-    // those columns may not exist until migrate_watermark_size.sql is run.
-    // getWatermarkedUrl falls back to defaults (200 / 36) when missing.
-    const result = await query(
-      `SELECT p.public_id, p.image_url, p.file_name, p.is_deleted,
-              g.owner_id, g.visibility,
-              g.watermark_enabled, g.watermark_text, g.watermark_logo_public_id,
-              g.watermark_position, g.watermark_opacity
-       FROM photos p
-       JOIN galleries g ON g.id = p.gallery_id
-       WHERE p.id = $1`,
-      [id]
-    );
+    // Prefer full watermark settings including size sliders.
+    // Fall back if size columns are not migrated yet.
+    let result;
+    try {
+      result = await query(
+        `SELECT p.public_id, p.image_url, p.file_name, p.is_deleted,
+                g.owner_id, g.visibility,
+                g.watermark_enabled, g.watermark_text, g.watermark_logo_public_id,
+                g.watermark_position, g.watermark_opacity,
+                g.watermark_logo_size, g.watermark_text_size
+         FROM photos p
+         JOIN galleries g ON g.id = p.gallery_id
+         WHERE p.id = $1`,
+        [id]
+      );
+    } catch (colErr) {
+      console.warn('Watermark size columns missing, using defaults:', colErr.message);
+      result = await query(
+        `SELECT p.public_id, p.image_url, p.file_name, p.is_deleted,
+                g.owner_id, g.visibility,
+                g.watermark_enabled, g.watermark_text, g.watermark_logo_public_id,
+                g.watermark_position, g.watermark_opacity
+         FROM photos p
+         JOIN galleries g ON g.id = p.gallery_id
+         WHERE p.id = $1`,
+        [id]
+      );
+    }
 
     if (result.rows.length === 0 || result.rows[0].is_deleted) {
       return res.status(404).json({ success: false, message: 'Photo not found' });

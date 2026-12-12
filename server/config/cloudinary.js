@@ -94,8 +94,9 @@ const getWatermarkedUrl = (publicId, gallery = {}, opts = {}) => {
       overlay: String(gallery.watermark_logo_public_id).replace(/\//g, ':'),
       gravity,
       opacity,
+      // Pixel width (matches Edit Gallery "Logo size (Npx)" slider). Do NOT use fl_relative.
       width: logoSize,
-      flags: 'relative',
+      crop: 'scale',
       x: 20,
       y: 20,
     });
