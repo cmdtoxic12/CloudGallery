@@ -64,10 +64,6 @@ const getWatermarkedUrl = (publicId, gallery = {}) => {
 
   const gravity = gallery.watermark_position || 'south_east';
   const opacity = Math.min(100, Math.max(10, parseInt(gallery.watermark_opacity, 10) || 50));
-  // Logo width in px (UI setting). Default 200; clamp 60–800
-  const logoSize = Math.min(800, Math.max(60, parseInt(gallery.watermark_logo_size, 10) || 200));
-  // Text font size in px. Default 36; clamp 12–120
-  const textSize = Math.min(120, Math.max(12, parseInt(gallery.watermark_text_size, 10) || 36));
   const transformation = [];
 
   // Logo overlay (public_id uses : instead of / in overlays)
@@ -77,7 +73,7 @@ const getWatermarkedUrl = (publicId, gallery = {}) => {
       overlay: overlayId,
       gravity,
       opacity,
-      width: logoSize,
+      width: 200,
       flags: 'relative',
       x: 20,
       y: 20,
@@ -90,7 +86,7 @@ const getWatermarkedUrl = (publicId, gallery = {}) => {
     transformation.push({
       overlay: {
         font_family: 'Arial',
-        font_size: textSize,
+        font_size: 36,
         font_weight: 'bold',
         text,
       },
@@ -101,6 +97,25 @@ const getWatermarkedUrl = (publicId, gallery = {}) => {
       y: 20,
     });
   }
+
+  // If enabled but no text/logo, still return clean high-quality URL
+  if (transformation.length === 0) {
+    return cloudinary.url(publicId, {
+      quality: 'auto:best',
+      fetch_format: 'auto',
+      secure: true,
+    });
+  }
+
+  return cloudinary.url(publicId, {
+    transformation: [
+      ...transformation,
+      { quality: 'auto:best' },
+      { fetch_format: 'auto' },
+    ],
+    secure: true,
+  });
+};
 
   // If enabled but no text/logo, still return clean high-quality URL
   if (transformation.length === 0) {
