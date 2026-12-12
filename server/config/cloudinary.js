@@ -51,15 +51,6 @@ const getThumbnailUrl = (publicId, width = 400) => {
 /**
  * Build a Cloudinary URL with optional text + logo watermark overlays.
  * Applied at delivery time so originals stay clean in storage.
- */
-/**
- * @param {string} publicId
- * @param {object} gallery watermark settings
- * @param {{ attachment?: string|boolean }} [options] if attachment set, force Content-Disposition download
- */
-/**
- * Build a Cloudinary URL with optional text + logo watermark overlays.
- * Applied at delivery time so originals stay clean in storage.
  *
  * @param {string} publicId
  * @param {object} gallery watermark settings from DB
@@ -71,6 +62,7 @@ const getThumbnailUrl = (publicId, width = 400) => {
 const getWatermarkedUrl = (publicId, gallery = {}, opts = {}) => {
   if (!publicId) return null;
 
+  try {
   // fl_attachment forces Content-Disposition: attachment; Cloudinary adds the correct extension
   const flags = opts.attachment
     ? `attachment:${String(opts.attachment).replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '_')}`
@@ -126,25 +118,15 @@ const getWatermarkedUrl = (publicId, gallery = {}, opts = {}) => {
     });
   }
 
-  // If enabled but no text/logo, still return clean high-quality URL
   if (transformation.length === 0) {
-    return cloudinary.url(publicId, {
-      quality: 'auto:best',
-      fetch_format: 'auto',
-      secure: true,
-      ...(attachName ? { flags: `attachment:${attachName}` } : {}),
-    });
+    return deliver([{ quality: 'auto:best' }]);
   }
 
-  return cloudinary.url(publicId, {
-    transformation: [
-      ...transformation,
-      { quality: 'auto:best' },
-      { fetch_format: 'auto' },
-    ],
-    secure: true,
-    ...(attachName ? { flags: `attachment:${attachName}` } : {}),
-  });
+  return deliver([...transformation, { quality: 'auto:best' }]);
+  } catch (err) {
+    console.error('getWatermarkedUrl error:', err.message);
+    return null;
+  }
 };
 
 /**

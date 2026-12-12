@@ -392,7 +392,7 @@ const bulkDownload = async (req, res) => {
       const result = await query(
         `SELECT p.id, p.file_name, p.image_url, p.public_id, g.owner_id, g.visibility,
                 g.watermark_enabled, g.watermark_text, g.watermark_logo_public_id,
-                g.watermark_position, g.watermark_opacity, g.watermark_logo_size, g.watermark_text_size
+                g.watermark_position, g.watermark_opacity
          FROM photos p
          JOIN galleries g ON g.id = p.gallery_id
          WHERE p.id = ANY($1::uuid[]) AND p.is_deleted = FALSE`,
@@ -403,7 +403,7 @@ const bulkDownload = async (req, res) => {
       const result = await query(
         `SELECT p.id, p.file_name, p.image_url, p.public_id, g.owner_id, g.visibility,
                 g.watermark_enabled, g.watermark_text, g.watermark_logo_public_id,
-                g.watermark_position, g.watermark_opacity, g.watermark_logo_size, g.watermark_text_size
+                g.watermark_position, g.watermark_opacity
          FROM photos p
          JOIN galleries g ON g.id = p.gallery_id
          WHERE p.gallery_id = $1 AND p.is_deleted = FALSE
@@ -551,11 +551,14 @@ const trackDownload = async (req, res) => {
   try {
     const { id } = req.params;
 
+    // Do not SELECT watermark_logo_size / watermark_text_size here —
+    // those columns may not exist until migrate_watermark_size.sql is run.
+    // getWatermarkedUrl falls back to defaults (200 / 36) when missing.
     const result = await query(
       `SELECT p.public_id, p.image_url, p.file_name, p.is_deleted,
               g.owner_id, g.visibility,
               g.watermark_enabled, g.watermark_text, g.watermark_logo_public_id,
-              g.watermark_position, g.watermark_opacity, g.watermark_logo_size, g.watermark_text_size
+              g.watermark_position, g.watermark_opacity
        FROM photos p
        JOIN galleries g ON g.id = p.gallery_id
        WHERE p.id = $1`,
@@ -571,16 +574,22 @@ const trackDownload = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Access denied' });
     }
 
-    await query('UPDATE photos SET downloads = downloads + 1 WHERE id = $1', [id]);
+    // Best-effort counter; never fail the download because of this
+    query('UPDATE photos SET downloads = downloads + 1 WHERE id = $1', [id]).catch(() => {});
 
     let fileName = row.file_name || 'photo.jpg';
-    // Ensure a usable extension for the saved file
     if (!/\.[a-z0-9]{2,5}$/i.test(fileName)) {
       fileName = `${fileName}.jpg`;
     }
 
-   const downloadUrl =
-  getWatermarkedUrl(row.public_id, row, { attachment: row.file_name }) || row.image_url;
+    let downloadUrl = row.image_url;
+    try {
+      downloadUrl =
+        getWatermarkedUrl(row.public_id, row, { attachment: fileName }) || row.image_url;
+    } catch (wmErr) {
+      console.error('Watermark URL build failed, using original:', wmErr.message);
+      downloadUrl = row.image_url;
+    }
 
     res.json({
       success: true,
@@ -592,7 +601,11 @@ const trackDownload = async (req, res) => {
     });
   } catch (error) {
     console.error('Track download error:', error);
-    res.status(500).json({ success: false, message: 'Download failed' });
+    res.status(500).json({
+      success: false,
+      message: 'Download failed',
+      error: process.env.NODE_ENV === 'production' ? undefined : error.message,
+    });
   }
 };
 
