@@ -57,39 +57,49 @@ const getThumbnailUrl = (publicId, width = 400) => {
  * @param {object} gallery watermark settings
  * @param {{ attachment?: string|boolean }} [options] if attachment set, force Content-Disposition download
  */
-const getWatermarkedUrl = (publicId, gallery = {}, options = {}) => {
+/**
+ * Build a Cloudinary URL with optional text + logo watermark overlays.
+ * Applied at delivery time so originals stay clean in storage.
+ *
+ * @param {string} publicId
+ * @param {object} gallery watermark settings from DB
+ * @param {{ attachment?: string|boolean }} [opts]
+ *   If attachment is set, adds fl_attachment so the browser downloads
+ *   instead of navigating. Pass a filename (extension stripped for Cloudinary).
+ *   Skips fetch_format:'auto' so the file keeps its original format.
+ */
+const getWatermarkedUrl = (publicId, gallery = {}, opts = {}) => {
   if (!publicId) return null;
 
-  // Sanitize filename for Cloudinary fl_attachment
-  const rawName = typeof options.attachment === 'string'
-    ? options.attachment
-    : (options.attachment ? 'photo.jpg' : null);
-  const attachName = rawName
-    ? String(rawName).replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 120)
-    : null;
+  // fl_attachment forces Content-Disposition: attachment; Cloudinary adds the correct extension
+  const flags = opts.attachment
+    ? `attachment:${String(opts.attachment).replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '_')}`
+    : undefined;
+
+  // No fetch_format:'auto' — downloads keep the ORIGINAL format
+  // (otherwise visitors may get a .webp file named .jpg)
+  const deliver = (extra) =>
+    cloudinary.url(publicId, {
+      transformation: extra,
+      flags,
+      secure: true,
+    });
 
   if (!gallery.watermark_enabled) {
-    return cloudinary.url(publicId, {
-      quality: 'auto:best',
-      fetch_format: 'auto',
-      secure: true,
-      ...(attachName ? { flags: `attachment:${attachName}` } : {}),
-    });
+    return deliver([{ quality: 'auto:best' }]);
   }
 
   const gravity = gallery.watermark_position || 'south_east';
   const opacity = Math.min(100, Math.max(10, parseInt(gallery.watermark_opacity, 10) || 50));
-  // Logo width in px (UI setting). Default 200; clamp 60–800
+  // From gallery settings (Edit Gallery UI); defaults match previous hardcodes
   const logoSize = Math.min(800, Math.max(60, parseInt(gallery.watermark_logo_size, 10) || 200));
-  // Text font size in px. Default 36; clamp 12–120
   const textSize = Math.min(120, Math.max(12, parseInt(gallery.watermark_text_size, 10) || 36));
   const transformation = [];
 
   // Logo overlay (public_id uses : instead of / in overlays)
   if (gallery.watermark_logo_public_id) {
-    const overlayId = String(gallery.watermark_logo_public_id).replace(/\//g, ':');
     transformation.push({
-      overlay: overlayId,
+      overlay: String(gallery.watermark_logo_public_id).replace(/\//g, ':'),
       gravity,
       opacity,
       width: logoSize,
@@ -101,13 +111,12 @@ const getWatermarkedUrl = (publicId, gallery = {}, options = {}) => {
 
   // Text watermark
   if (gallery.watermark_text && String(gallery.watermark_text).trim()) {
-    const text = String(gallery.watermark_text).trim().slice(0, 80);
     transformation.push({
       overlay: {
         font_family: 'Arial',
         font_size: textSize,
         font_weight: 'bold',
-        text,
+        text: String(gallery.watermark_text).trim().slice(0, 80),
       },
       gravity: gallery.watermark_logo_public_id ? 'south' : gravity,
       opacity,
