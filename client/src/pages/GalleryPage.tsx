@@ -223,36 +223,32 @@ export function GalleryPage({ isOwnerView = false }: Props) {
   const downloadPhoto = async (photo: Photo) => {
     const fallbackName = photo.file_name || 'photo.jpg'
     try {
+      // Fast path: API only returns a URL string (no image bytes).
+      // Cloudinary fl_attachment makes the browser start the file download immediately.
       const { data } = await photoApi.trackDownload(photo.id)
       const url = data.data?.url || photo.image_url
       let name = data.data?.file_name || fallbackName
       if (!/\.[a-z0-9]{2,5}$/i.test(name)) name = `${name}.jpg`
 
-      // Fetch as blob so the browser saves the file instead of navigating to Cloudinary
-      const res = await fetch(url, { mode: 'cors' })
-      if (!res.ok) throw new Error(`Download failed (${res.status})`)
-      const blob = await res.blob()
-      const objectUrl = URL.createObjectURL(blob)
+      // Trigger download without waiting to buffer the whole file as a blob
       const a = document.createElement('a')
-      a.href = objectUrl
+      a.href = url
       a.download = name
       a.rel = 'noopener'
+      // Same-tab navigation to an attachment URL starts the download and stays on the page
+      // on most browsers; use a temporary link click for best compatibility.
       document.body.appendChild(a)
       a.click()
       a.remove()
-      // Revoke after the browser has started the download
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 2000)
 
       toast.success(
         data.data?.watermarked ? 'Download started (watermark applied)' : 'Download started'
       )
     } catch {
-      // Last resort: open attachment-style URL (may still open in a new tab on some browsers)
       try {
         const a = document.createElement('a')
         a.href = photo.image_url
         a.download = fallbackName
-        a.target = '_blank'
         a.rel = 'noopener'
         document.body.appendChild(a)
         a.click()
