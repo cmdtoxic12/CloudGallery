@@ -579,8 +579,8 @@ const trackDownload = async (req, res) => {
       fileName = `${fileName}.jpg`;
     }
 
-    const downloadUrl =
-      getWatermarkedUrl(row.public_id, row, { attachment: fileName }) || row.image_url;
+   const downloadUrl =
+  getWatermarkedUrl(row.public_id, row, { attachment: row.file_name }) || row.image_url;
 
     res.json({
       success: true,
