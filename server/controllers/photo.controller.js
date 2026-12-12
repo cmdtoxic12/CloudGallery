@@ -573,14 +573,20 @@ const trackDownload = async (req, res) => {
 
     await query('UPDATE photos SET downloads = downloads + 1 WHERE id = $1', [id]);
 
+    let fileName = row.file_name || 'photo.jpg';
+    // Ensure a usable extension for the saved file
+    if (!/\.[a-z0-9]{2,5}$/i.test(fileName)) {
+      fileName = `${fileName}.jpg`;
+    }
+
     const downloadUrl =
-  getWatermarkedUrl(row.public_id, row, { attachment: row.file_name }) || row.image_url;
+      getWatermarkedUrl(row.public_id, row, { attachment: fileName }) || row.image_url;
 
     res.json({
       success: true,
       data: {
         url: downloadUrl,
-        file_name: row.file_name,
+        file_name: fileName,
         watermarked: !!row.watermark_enabled,
       },
     });

@@ -221,26 +221,45 @@ export function GalleryPage({ isOwnerView = false }: Props) {
   }
 
   const downloadPhoto = async (photo: Photo) => {
+    const fallbackName = photo.file_name || 'photo.jpg'
     try {
       const { data } = await photoApi.trackDownload(photo.id)
       const url = data.data?.url || photo.image_url
-      const name = data.data?.file_name || photo.file_name
+      let name = data.data?.file_name || fallbackName
+      if (!/\.[a-z0-9]{2,5}$/i.test(name)) name = `${name}.jpg`
+
+      // Fetch as blob so the browser saves the file instead of navigating to Cloudinary
+      const res = await fetch(url, { mode: 'cors' })
+      if (!res.ok) throw new Error(`Download failed (${res.status})`)
+      const blob = await res.blob()
+      const objectUrl = URL.createObjectURL(blob)
       const a = document.createElement('a')
-      a.href = url
+      a.href = objectUrl
       a.download = name
-      a.target = '_blank'
       a.rel = 'noopener'
+      document.body.appendChild(a)
       a.click()
-      if (data.data?.watermarked) {
-        toast.success('Download started (watermark applied)')
-      }
+      a.remove()
+      // Revoke after the browser has started the download
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 2000)
+
+      toast.success(
+        data.data?.watermarked ? 'Download started (watermark applied)' : 'Download started'
+      )
     } catch {
-      // Fallback to original
-      const a = document.createElement('a')
-      a.href = photo.image_url
-      a.download = photo.file_name
-      a.target = '_blank'
-      a.click()
+      // Last resort: open attachment-style URL (may still open in a new tab on some browsers)
+      try {
+        const a = document.createElement('a')
+        a.href = photo.image_url
+        a.download = fallbackName
+        a.target = '_blank'
+        a.rel = 'noopener'
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+      } catch {
+        toast.error('Could not download photo')
+      }
     }
   }
 
