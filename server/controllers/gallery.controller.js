@@ -183,6 +183,8 @@ const updateGallery = async (req, res) => {
       watermark_text,
       watermark_position,
       watermark_opacity,
+      watermark_logo_size,
+      watermark_text_size,
       clear_watermark_logo,
     } = req.body;
 
@@ -211,6 +213,16 @@ const updateGallery = async (req, res) => {
       opacity = Math.min(100, Math.max(10, parseInt(watermark_opacity, 10) || 50));
     }
 
+    let logoSize = existing.rows[0].watermark_logo_size ?? 200;
+    if (watermark_logo_size !== undefined && watermark_logo_size !== null && watermark_logo_size !== '') {
+      logoSize = Math.min(800, Math.max(60, parseInt(watermark_logo_size, 10) || 200));
+    }
+
+    let textSize = existing.rows[0].watermark_text_size ?? 36;
+    if (watermark_text_size !== undefined && watermark_text_size !== null && watermark_text_size !== '') {
+      textSize = Math.min(120, Math.max(12, parseInt(watermark_text_size, 10) || 36));
+    }
+
     let logoUrl = existing.rows[0].watermark_logo_url;
     let logoPublicId = existing.rows[0].watermark_logo_public_id;
     if (clear_watermark_logo) {
@@ -235,11 +247,14 @@ const updateGallery = async (req, res) => {
          watermark_position = $10,
          watermark_opacity = $11,
          watermark_logo_url = $12,
-         watermark_logo_public_id = $13
-       WHERE id = $14
+         watermark_logo_public_id = $13,
+         watermark_logo_size = $14,
+         watermark_text_size = $15
+       WHERE id = $16
        RETURNING id, name, description, location, event_date, cover_photo_url, slug, visibility, views,
                  watermark_enabled, watermark_text, watermark_logo_url, watermark_logo_public_id,
-                 watermark_position, watermark_opacity, created_at, updated_at`,
+                 watermark_position, watermark_opacity, watermark_logo_size, watermark_text_size,
+                 created_at, updated_at`,
       [
         name || null,
         description !== undefined ? description : null,
@@ -254,6 +269,8 @@ const updateGallery = async (req, res) => {
         opacity,
         logoUrl,
         logoPublicId,
+        logoSize,
+        textSize,
         id,
       ]
     );

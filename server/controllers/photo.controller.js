@@ -392,7 +392,7 @@ const bulkDownload = async (req, res) => {
       const result = await query(
         `SELECT p.id, p.file_name, p.image_url, p.public_id, g.owner_id, g.visibility,
                 g.watermark_enabled, g.watermark_text, g.watermark_logo_public_id,
-                g.watermark_position, g.watermark_opacity
+                g.watermark_position, g.watermark_opacity, g.watermark_logo_size, g.watermark_text_size
          FROM photos p
          JOIN galleries g ON g.id = p.gallery_id
          WHERE p.id = ANY($1::uuid[]) AND p.is_deleted = FALSE`,
@@ -403,7 +403,7 @@ const bulkDownload = async (req, res) => {
       const result = await query(
         `SELECT p.id, p.file_name, p.image_url, p.public_id, g.owner_id, g.visibility,
                 g.watermark_enabled, g.watermark_text, g.watermark_logo_public_id,
-                g.watermark_position, g.watermark_opacity
+                g.watermark_position, g.watermark_opacity, g.watermark_logo_size, g.watermark_text_size
          FROM photos p
          JOIN galleries g ON g.id = p.gallery_id
          WHERE p.gallery_id = $1 AND p.is_deleted = FALSE
@@ -555,7 +555,7 @@ const trackDownload = async (req, res) => {
       `SELECT p.public_id, p.image_url, p.file_name, p.is_deleted,
               g.owner_id, g.visibility,
               g.watermark_enabled, g.watermark_text, g.watermark_logo_public_id,
-              g.watermark_position, g.watermark_opacity
+              g.watermark_position, g.watermark_opacity, g.watermark_logo_size, g.watermark_text_size
        FROM photos p
        JOIN galleries g ON g.id = p.gallery_id
        WHERE p.id = $1`,

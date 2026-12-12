@@ -40,6 +40,8 @@ export interface Gallery {
   watermark_logo_public_id?: string | null
   watermark_position?: WatermarkPosition | string | null
   watermark_opacity?: number | null
+  watermark_logo_size?: number | null
+  watermark_text_size?: number | null
 }
 
 export interface Photo {

@@ -35,6 +35,8 @@ export function EditGalleryPage() {
     watermark_text: '',
     watermark_position: 'south_east' as WatermarkPosition,
     watermark_opacity: 50,
+    watermark_logo_size: 200,
+    watermark_text_size: 36,
     watermark_logo_url: '' as string | null,
   })
 
@@ -57,6 +59,8 @@ export function EditGalleryPage() {
         watermark_text: gallery.watermark_text || '',
         watermark_position: (gallery.watermark_position as WatermarkPosition) || 'south_east',
         watermark_opacity: gallery.watermark_opacity ?? 50,
+        watermark_logo_size: gallery.watermark_logo_size ?? 200,
+        watermark_text_size: gallery.watermark_text_size ?? 36,
         watermark_logo_url: gallery.watermark_logo_url || null,
       })
     }
@@ -85,6 +89,8 @@ export function EditGalleryPage() {
         watermark_text: form.watermark_text || null,
         watermark_position: form.watermark_position,
         watermark_opacity: form.watermark_opacity,
+        watermark_logo_size: form.watermark_logo_size,
+        watermark_text_size: form.watermark_text_size,
       }
       if (form.visibility === 'password' && form.password) {
         payload.password = form.password
@@ -347,6 +353,47 @@ export function EditGalleryPage() {
                     }
                     className="w-full mt-3"
                   />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-1.5">
+                    Logo size ({form.watermark_logo_size}px)
+                  </label>
+                  <input
+                    type="range"
+                    min={60}
+                    max={800}
+                    step={10}
+                    value={form.watermark_logo_size}
+                    onChange={(e) =>
+                      setForm({ ...form, watermark_logo_size: parseInt(e.target.value, 10) })
+                    }
+                    className="w-full mt-3"
+                  />
+                  <p className="text-xs text-[hsl(var(--muted-foreground))] mt-1">
+                    Width of logo on downloaded photos
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1.5">
+                    Text size ({form.watermark_text_size}px)
+                  </label>
+                  <input
+                    type="range"
+                    min={12}
+                    max={120}
+                    step={2}
+                    value={form.watermark_text_size}
+                    onChange={(e) =>
+                      setForm({ ...form, watermark_text_size: parseInt(e.target.value, 10) })
+                    }
+                    className="w-full mt-3"
+                  />
+                  <p className="text-xs text-[hsl(var(--muted-foreground))] mt-1">
+                    Font size of watermark text
+                  </p>
                 </div>
               </div>
             </>
